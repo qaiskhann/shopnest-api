@@ -132,6 +132,74 @@ public class OrderService {
         return toResponse(orderRepository.save(order));
     }
 
+    @Transactional
+    public OrderResponse payForOrder(String email, Long orderId, PaymentRequest request) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + orderId));
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        if (!order.getUser().getId().equals(user.getId())) {
+            throw new BadRequestException("This order does not belong to you");
+        }
+
+        if (order.getStatus() == OrderStatus.CANCELLED) {
+            throw new BadRequestException("Cannot pay for a cancelled order");
+        }
+
+        if (order.getPaymentStatus() == PaymentStatus.PAID) {
+            throw new BadRequestException("Order already paid");
+        }
+
+        // Mock payment gateway logic
+        boolean success = request.getSimulateSuccess() == null || request.getSimulateSuccess();
+        if (success) {
+            order.setPaymentStatus(PaymentStatus.PAID);
+            order.setStatus(OrderStatus.CONFIRMED);
+        } else {
+            order.setPaymentStatus(PaymentStatus.FAILED);
+        }
+
+        return toResponse(orderRepository.save(order));
+    }
+
+    public List<OrderResponse> getAllOrdersForAdmin() {
+        return orderRepository.findAll()
+                .stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    @Transactional
+    public OrderResponse updateOrderStatus(Long orderId, UpdateOrderStatusRequest request) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + orderId));
+
+        OrderStatus newStatus;
+        try {
+            newStatus = OrderStatus.valueOf(request.getStatus().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("Invalid order status: " + request.getStatus());
+        }
+
+        if (order.getStatus() == OrderStatus.CANCELLED && newStatus != OrderStatus.CANCELLED) {
+            throw new BadRequestException("Cannot change status of a cancelled order");
+        }
+
+        if (newStatus == OrderStatus.CANCELLED && order.getStatus() != OrderStatus.CANCELLED) {
+            // Stock restore if admin cancels
+            for (OrderItem oi : order.getItems()) {
+                Product product = oi.getProduct();
+                product.setStock(product.getStock() + oi.getQuantity());
+                productRepository.save(product);
+            }
+        }
+
+        order.setStatus(newStatus);
+        return toResponse(orderRepository.save(order));
+    }
+
     private OrderResponse toResponse(Order order) {
         List<OrderItemResponse> items = order.getItems().stream().map(oi ->
                 OrderItemResponse.builder()
@@ -150,6 +218,7 @@ public class OrderService {
                 .status(order.getStatus().name())
                 .createdAt(order.getCreatedAt())
                 .items(items)
+                .paymentStatus(order.getPaymentStatus().name())
                 .build();
     }
 }

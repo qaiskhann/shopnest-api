@@ -1,7 +1,9 @@
 package com.shopnest.api.controller;
 
 import com.shopnest.api.dto.OrderResponse;
+import com.shopnest.api.dto.PaymentRequest;
 import com.shopnest.api.service.OrderService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -39,5 +41,12 @@ public class OrderController {
     public ResponseEntity<OrderResponse> cancelOrder(Authentication authentication,
                                                      @PathVariable Long id) {
         return ResponseEntity.ok(orderService.cancelOrder(authentication.getName(), id));
+    }
+
+    @PostMapping("/{id}/pay")
+    public ResponseEntity<OrderResponse> payOrder(Authentication authentication,
+                                                  @PathVariable Long id,
+                                                  @Valid @RequestBody PaymentRequest request) {
+        return ResponseEntity.ok(orderService.payForOrder(authentication.getName(), id, request));
     }
 }

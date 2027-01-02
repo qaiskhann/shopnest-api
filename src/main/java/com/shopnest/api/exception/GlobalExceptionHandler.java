@@ -5,6 +5,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.security.authorization.AuthorizationDeniedException;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -48,6 +49,13 @@ public class GlobalExceptionHandler {
                 fieldErrors
         );
         return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
+    }
+
+    @ExceptionHandler(AuthorizationDeniedException.class)
+    public ResponseEntity<ApiError> handleAuthDenied(AuthorizationDeniedException ex) {
+        return new ResponseEntity<>(
+                new ApiError(403, "Access denied: insufficient permissions", LocalDateTime.now(), null),
+                HttpStatus.FORBIDDEN);
     }
 
     @ExceptionHandler(Exception.class)
